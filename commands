@@ -1,188 +1,217 @@
 ##############################################################
-# 1. BASIC LISTING
+# 1. FIND YOUR INTERFACES AND IP ADDRESSES
 ##############################################################
 
-# TCP: listening ports only (programs waiting for connections)
+# Which device name is Wi-Fi, Ethernet, etc. (Wi-Fi is usually en0)
+networksetup -listallhardwareports
+
+# All interfaces and their IP addresses
+ifconfig
+
+# Just Wi-Fi / just loopback
+ifconfig en0
+ifconfig lo0
+
+# Your Mac's name
+hostname
+
+# Local name-to-IP mappings (where localhost is defined)
+cat /etc/hosts
+
+
+##############################################################
+# 2. WI-FI: CHECK, SCAN, CONNECT (terminal version)
+##############################################################
+
+# Is the Wi-Fi radio on?
+networksetup -getairportpower en0
+
+# Turn it on / off
+networksetup -setairportpower en0 on
+networksetup -setairportpower en0 off
+
+# Which network am I connected to?
+networksetup -getairportnetwork en0
+
+# Scan for nearby networks (SSID, channel, signal, security)
+system_profiler SPAirPortDataType
+
+# Networks your Mac has already saved
+networksetup -listpreferredwirelessnetworks en0
+
+# Connect to a network (password lands in shell history, so clear it after)
+networksetup -setairportnetwork en0 "SSID" "password"
+
+# Clear this terminal session's history
+history -c
+
+# Verify after connecting: IP, router, DNS
+ifconfig en0
+netstat -rn
+scutil --dns
+
+
+##############################################################
+# 3. PORTS AND CONNECTIONS: TCP
+##############################################################
+
+# TCP listening ports (who is waiting for connections)
 sudo lsof -iTCP -sTCP:LISTEN -n -P
 
-# UDP: all UDP sockets (UDP has no LISTEN state)
-sudo lsof -iUDP -n -P
-
-# TCP: all sockets in any state
+# All TCP sockets, any state
 sudo lsof -iTCP -n -P
 
-# TCP and UDP together
-sudo lsof -i -n -P
-
-# TCP: only established (active) connections
+# Only active connections
 sudo lsof -iTCP -sTCP:ESTABLISHED -n -P
 
-# UDP: no states exist, so the closest equivalent is the plain UDP list
-sudo lsof -iUDP -n -P
-
-
-##############################################################
-# 2. FILTER BY PORT
-##############################################################
-
-# TCP: one specific port
+# One specific port
 sudo lsof -iTCP:8080 -n -P
 
-# UDP: one specific port
-sudo lsof -iUDP:5353 -n -P
-
-# TCP: a range of ports
-sudo lsof -iTCP:3000-9000 -n -P
-
-# UDP: a range of ports
-sudo lsof -iUDP:3000-9000 -n -P
-
-# Any protocol, one port
-sudo lsof -i :8080 -n -P
-
-
-##############################################################
-# 3. FILTER BY IP VERSION
-##############################################################
-
-# TCP listeners, IPv4 only / IPv6 only
-sudo lsof -i4TCP -sTCP:LISTEN -n -P
-sudo lsof -i6TCP -sTCP:LISTEN -n -P
-
-# UDP, IPv4 only / IPv6 only
-sudo lsof -i4UDP -n -P
-sudo lsof -i6UDP -n -P
-
-
-##############################################################
-# 4. FILTER BY PROGRAM, PID, OR USER
-##############################################################
-
-# TCP listeners of one program (name match is a prefix)
+# Listeners of one program
 sudo lsof -a -iTCP -sTCP:LISTEN -c Arduino -n -P
+
+# Listeners reachable beyond your Mac (not localhost-only)
+sudo lsof -iTCP -sTCP:LISTEN -n -P | grep -v -e 127.0.0.1 -e '\[::1\]'
+
+# Live refresh every 2 seconds (Ctrl+C to stop)
+sudo lsof -iTCP -sTCP:LISTEN -n -P +c 0 -r 2
+
+# netstat view (no process names on macOS)
+netstat -an -p tcp
+netstat -an -p tcp | grep LISTEN
+
+# Count of connections per state
+netstat -an -p tcp | awk 'NR>2 {print $6}' | sort | uniq -c
+
+
+##############################################################
+# 4. PORTS AND CONNECTIONS: UDP (no LISTEN state; bound sockets
+#    are the listener equivalent)
+##############################################################
+
+# All UDP sockets
+sudo lsof -iUDP -n -P
+
+# One specific port
+sudo lsof -iUDP:5353 -n -P
 
 # UDP sockets of one program
 sudo lsof -a -iUDP -c Arduino -n -P
 
-# All network activity of one program
-sudo lsof -i -n -P -c Arduino
-
-# TCP / UDP activity of one process ID (replace 34729 with a real PID)
-sudo lsof -a -iTCP -p 34729 -n -P
-sudo lsof -a -iUDP -p 34729 -n -P
-
-# TCP listeners owned by you / UDP sockets owned by you
-sudo lsof -a -iTCP -sTCP:LISTEN -u $USER -n -P
-sudo lsof -a -iUDP -u $USER -n -P
-
-# TCP listeners NOT owned by root / UDP sockets NOT owned by root
-sudo lsof -a -iTCP -sTCP:LISTEN -u ^root -n -P
-sudo lsof -a -iUDP -u ^root -n -P
-
-
-##############################################################
-# 5. CLEANER OUTPUT
-##############################################################
-
-# TCP: just program name and address:port
-sudo lsof -iTCP -sTCP:LISTEN -n -P | awk 'NR>1 {print $1, $9}'
-
-# UDP: just program name and address:port
-sudo lsof -iUDP -n -P | awk 'NR>1 {print $1, $9}'
-
-# TCP: unique programs that are listening
-sudo lsof -iTCP -sTCP:LISTEN -n -P | awk 'NR>1 {print $1}' | sort -u
-
-# UDP: unique programs with UDP sockets
-sudo lsof -iUDP -n -P | awk 'NR>1 {print $1}' | sort -u
-
-# TCP: count of listeners
-sudo lsof -iTCP -sTCP:LISTEN -n -P | tail -n +2 | wc -l
-
-# UDP: count of sockets
-sudo lsof -iUDP -n -P | tail -n +2 | wc -l
-
-# TCP: sorted by address/port column
-sudo lsof -iTCP -sTCP:LISTEN -n -P | sort -k9
-
-# UDP: sorted by address/port column
-sudo lsof -iUDP -n -P | sort -k9
-
-
-##############################################################
-# 6. LIVE MONITORING (Ctrl+C to stop)
-##############################################################
-
-# TCP: refresh every 2 seconds, full command names
-sudo lsof -iTCP -sTCP:LISTEN -n -P +c 0 -r 2
-
-# UDP: refresh every 2 seconds, full command names
-sudo lsof -iUDP -n -P +c 0 -r 2
-
-
-##############################################################
-# 7. SECURITY CHECKS: WHAT IS EXPOSED BEYOND YOUR MAC?
-##############################################################
-
-# TCP: listeners NOT bound to localhost only
-sudo lsof -iTCP -sTCP:LISTEN -n -P | grep -v -e 127.0.0.1 -e '\[::1\]'
-
-# UDP: sockets NOT bound to localhost only
+# UDP sockets reachable beyond your Mac
 sudo lsof -iUDP -n -P | grep -v -e 127.0.0.1 -e '\[::1\]'
 
-# TCP: only listeners on all interfaces (* or 0.0.0.0)
-sudo lsof -iTCP -sTCP:LISTEN -n -P | grep -e '\*:' -e '0.0.0.0:'
+# Live refresh every 2 seconds
+sudo lsof -iUDP -n -P +c 0 -r 2
 
-# UDP: only sockets on all interfaces
-sudo lsof -iUDP -n -P | grep -e '\*:' -e '0.0.0.0:'
-
-
-##############################################################
-# 8. NETSTAT ALTERNATIVES (no process names on macOS)
-##############################################################
-
-# TCP: listening sockets
-netstat -an -p tcp | grep LISTEN
-
-# UDP: all UDP sockets
+# netstat view
 netstat -an -p udp
 
-# TCP: all connections
-netstat -an -p tcp
 
-# TCP: count of each connection state
-netstat -an -p tcp | awk 'NR>2 {print $6}' | sort | uniq -c
+##############################################################
+# 5. TCP AND UDP TOGETHER, AND LIVE TRAFFIC
+##############################################################
 
-# Only loopback (local-only) TCP / UDP traffic
-netstat -an -p tcp | grep 127.0.0.1
-netstat -an -p udp | grep 127.0.0.1
+# Everything network-related, with owning program
+sudo lsof -i -n -P
 
-# Per-protocol statistics (packets sent/received, errors)
+# Who is using one port (any protocol)
+sudo lsof -i :8080 -n -P
+
+# Live bytes in/out per process
+nettop -m tcp
+nettop -m udp
+
+# Packet statistics per protocol
 netstat -s -p tcp
 netstat -s -p udp
 
 
 ##############################################################
-# 9. NETTOP (macOS live traffic per process)
+# 6. TESTING (works offline unless noted)
 ##############################################################
 
-# TCP traffic per process
-nettop -m tcp
+# Is my TCP/IP stack alive? (offline OK)
+ping -c 3 127.0.0.1
+ping -c 3 localhost
 
-# UDP traffic per process
-nettop -m udp
+# Can I reach the internet by IP? (needs connection)
+ping -c 3 8.8.8.8
+
+# Can I resolve names? (needs connection)
+ping -c 3 example.com
+nslookup example.com
+dig example.com
+
+# Ask a specific DNS server
+nslookup example.com 8.8.8.8
+dig @8.8.8.8 example.com
+
+# Path your packets take (needs connection)
+traceroute 8.8.8.8
+traceroute -n 8.8.8.8
+
+# Fetch a page / only the headers
+curl http://localhost:8080
+curl -I https://example.com
 
 
 ##############################################################
-# 10. SELF-TEST: CREATE SOMETHING TO FIND
+# 7. SELF-TEST EXPERIMENTS (offline OK)
 ##############################################################
 
-# Start a TCP listener on port 8080 (run in terminal 1, Ctrl+C to stop)
+# TCP: start a local web server (terminal 1; Ctrl+C to stop)
 python3 -m http.server 8080
-
-# Start a UDP listener on port 9999 (run in terminal 1, Ctrl+C to stop)
-nc -u -l 9999
-
-# Then in terminal 2:
+# then in terminal 2:
 sudo lsof -iTCP:8080 -n -P
-sudo lsof -iUDP:9999 -n -P
+netstat -an -p tcp | grep 8080
+
+# TCP: chat between two terminals
+nc -l 9999                 # terminal 1: listen
+nc localhost 9999          # terminal 2: connect, type messages
+
+# UDP: send datagrams between two terminals
+nc -u -l 9999              # terminal 1: listen on UDP
+nc -u localhost 9999       # terminal 2: send, type messages
+sudo lsof -iUDP:9999 -n -P # terminal 3: see the UDP socket
+
+
+##############################################################
+# 8. PROCESSES
+##############################################################
+
+# All running processes / find one
+ps aux
+ps aux | grep Arduino
+
+# Live process monitor (q to quit)
+top
+
+# Stop a process by PID (try the first; force only if needed)
+kill 34729
+kill -9 34729
+
+
+##############################################################
+# 9. ROUTING AND DNS
+##############################################################
+
+# Routing table (shows default gateway)
+netstat -rn
+
+# DNS configuration
+scutil --dns
+
+
+##############################################################
+# 10. TERMINAL BASICS
+##############################################################
+
+pwd                        # where am I?
+ls -la                     # list files incl. hidden
+cd ~/Documents             # change directory
+cat file.txt               # print a file
+less file.txt              # scroll a file (q to quit)
+grep "text" file.txt       # search inside a file
+man lsof                   # manual for any command (q to quit)
+command --help             # quick usage for most commands
