@@ -1,0 +1,188 @@
+##############################################################
+# 1. BASIC LISTING
+##############################################################
+
+# TCP: listening ports only (programs waiting for connections)
+sudo lsof -iTCP -sTCP:LISTEN -n -P
+
+# UDP: all UDP sockets (UDP has no LISTEN state)
+sudo lsof -iUDP -n -P
+
+# TCP: all sockets in any state
+sudo lsof -iTCP -n -P
+
+# TCP and UDP together
+sudo lsof -i -n -P
+
+# TCP: only established (active) connections
+sudo lsof -iTCP -sTCP:ESTABLISHED -n -P
+
+# UDP: no states exist, so the closest equivalent is the plain UDP list
+sudo lsof -iUDP -n -P
+
+
+##############################################################
+# 2. FILTER BY PORT
+##############################################################
+
+# TCP: one specific port
+sudo lsof -iTCP:8080 -n -P
+
+# UDP: one specific port
+sudo lsof -iUDP:5353 -n -P
+
+# TCP: a range of ports
+sudo lsof -iTCP:3000-9000 -n -P
+
+# UDP: a range of ports
+sudo lsof -iUDP:3000-9000 -n -P
+
+# Any protocol, one port
+sudo lsof -i :8080 -n -P
+
+
+##############################################################
+# 3. FILTER BY IP VERSION
+##############################################################
+
+# TCP listeners, IPv4 only / IPv6 only
+sudo lsof -i4TCP -sTCP:LISTEN -n -P
+sudo lsof -i6TCP -sTCP:LISTEN -n -P
+
+# UDP, IPv4 only / IPv6 only
+sudo lsof -i4UDP -n -P
+sudo lsof -i6UDP -n -P
+
+
+##############################################################
+# 4. FILTER BY PROGRAM, PID, OR USER
+##############################################################
+
+# TCP listeners of one program (name match is a prefix)
+sudo lsof -a -iTCP -sTCP:LISTEN -c Arduino -n -P
+
+# UDP sockets of one program
+sudo lsof -a -iUDP -c Arduino -n -P
+
+# All network activity of one program
+sudo lsof -i -n -P -c Arduino
+
+# TCP / UDP activity of one process ID (replace 34729 with a real PID)
+sudo lsof -a -iTCP -p 34729 -n -P
+sudo lsof -a -iUDP -p 34729 -n -P
+
+# TCP listeners owned by you / UDP sockets owned by you
+sudo lsof -a -iTCP -sTCP:LISTEN -u $USER -n -P
+sudo lsof -a -iUDP -u $USER -n -P
+
+# TCP listeners NOT owned by root / UDP sockets NOT owned by root
+sudo lsof -a -iTCP -sTCP:LISTEN -u ^root -n -P
+sudo lsof -a -iUDP -u ^root -n -P
+
+
+##############################################################
+# 5. CLEANER OUTPUT
+##############################################################
+
+# TCP: just program name and address:port
+sudo lsof -iTCP -sTCP:LISTEN -n -P | awk 'NR>1 {print $1, $9}'
+
+# UDP: just program name and address:port
+sudo lsof -iUDP -n -P | awk 'NR>1 {print $1, $9}'
+
+# TCP: unique programs that are listening
+sudo lsof -iTCP -sTCP:LISTEN -n -P | awk 'NR>1 {print $1}' | sort -u
+
+# UDP: unique programs with UDP sockets
+sudo lsof -iUDP -n -P | awk 'NR>1 {print $1}' | sort -u
+
+# TCP: count of listeners
+sudo lsof -iTCP -sTCP:LISTEN -n -P | tail -n +2 | wc -l
+
+# UDP: count of sockets
+sudo lsof -iUDP -n -P | tail -n +2 | wc -l
+
+# TCP: sorted by address/port column
+sudo lsof -iTCP -sTCP:LISTEN -n -P | sort -k9
+
+# UDP: sorted by address/port column
+sudo lsof -iUDP -n -P | sort -k9
+
+
+##############################################################
+# 6. LIVE MONITORING (Ctrl+C to stop)
+##############################################################
+
+# TCP: refresh every 2 seconds, full command names
+sudo lsof -iTCP -sTCP:LISTEN -n -P +c 0 -r 2
+
+# UDP: refresh every 2 seconds, full command names
+sudo lsof -iUDP -n -P +c 0 -r 2
+
+
+##############################################################
+# 7. SECURITY CHECKS: WHAT IS EXPOSED BEYOND YOUR MAC?
+##############################################################
+
+# TCP: listeners NOT bound to localhost only
+sudo lsof -iTCP -sTCP:LISTEN -n -P | grep -v -e 127.0.0.1 -e '\[::1\]'
+
+# UDP: sockets NOT bound to localhost only
+sudo lsof -iUDP -n -P | grep -v -e 127.0.0.1 -e '\[::1\]'
+
+# TCP: only listeners on all interfaces (* or 0.0.0.0)
+sudo lsof -iTCP -sTCP:LISTEN -n -P | grep -e '\*:' -e '0.0.0.0:'
+
+# UDP: only sockets on all interfaces
+sudo lsof -iUDP -n -P | grep -e '\*:' -e '0.0.0.0:'
+
+
+##############################################################
+# 8. NETSTAT ALTERNATIVES (no process names on macOS)
+##############################################################
+
+# TCP: listening sockets
+netstat -an -p tcp | grep LISTEN
+
+# UDP: all UDP sockets
+netstat -an -p udp
+
+# TCP: all connections
+netstat -an -p tcp
+
+# TCP: count of each connection state
+netstat -an -p tcp | awk 'NR>2 {print $6}' | sort | uniq -c
+
+# Only loopback (local-only) TCP / UDP traffic
+netstat -an -p tcp | grep 127.0.0.1
+netstat -an -p udp | grep 127.0.0.1
+
+# Per-protocol statistics (packets sent/received, errors)
+netstat -s -p tcp
+netstat -s -p udp
+
+
+##############################################################
+# 9. NETTOP (macOS live traffic per process)
+##############################################################
+
+# TCP traffic per process
+nettop -m tcp
+
+# UDP traffic per process
+nettop -m udp
+
+
+##############################################################
+# 10. SELF-TEST: CREATE SOMETHING TO FIND
+##############################################################
+
+# Start a TCP listener on port 8080 (run in terminal 1, Ctrl+C to stop)
+python3 -m http.server 8080
+
+# Start a UDP listener on port 9999 (run in terminal 1, Ctrl+C to stop)
+nc -u -l 9999
+
+# Then in terminal 2:
+sudo lsof -iTCP:8080 -n -P
+sudo lsof -iUDP:9999 -n -P
